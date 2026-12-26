@@ -1,0 +1,47 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.11"
+  },
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @twiggy-genie/web",
+    "dev:api": "npm run dev --workspace @twiggy-genie/commerce-api",
+    "dev:mcp": "npm run dev --workspace @twiggy-genie/mcp-server",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "npm run db:generate --workspace @twiggy-genie/database",
+    "db:migrate": "npm run db:migrate --workspace @twiggy-genie/database",
+    "db:migrate:test": "npm run db:migrate:test --workspace @twiggy-genie/database",
+    "db:studio": "npm run db:studio --workspace @twiggy-genie/database",
+    "db:seed": "npm run db:seed --workspace @twiggy-genie/database",
+    "db:validate": "npm run db:validate --workspace @twiggy-genie/database",
+    "evals": "tsx scripts/evals/index.ts",
+    "restaurant:fee": "tsx scripts/configure-restaurant-delivery-fee.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "eslint": "^9.29.0",
+    "prettier": "^3.5.3",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.35.1"
+  },
+  "dependencies": {
+    "ai": "7.1.17"
+  },
+  "overrides": {
+    "effect": "3.22.6"
+  }
+}

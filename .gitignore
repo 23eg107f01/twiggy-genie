@@ -1,0 +1,14 @@
+node_modules/
+.next/
+dist/
+coverage/
+.env
+.env.*
+**/.env
+**/.env.*
+*.log
+.turbo/
+*.tsbuildinfo
+packages/database/generated/
+
+m2-failures.txt

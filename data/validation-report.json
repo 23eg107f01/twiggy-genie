@@ -1,0 +1,38 @@
+{
+  "generatedAt": "2026-12-26T11:08:41.306Z",
+  "expected": {
+    "restaurants": 120,
+    "dishes": 3000,
+    "intents": 40
+  },
+  "files": {
+    "restaurants.json": {
+      "rows": 120,
+      "duplicateIds": 0
+    },
+    "restaurants.csv": {
+      "rows": 120,
+      "duplicateIds": 0
+    },
+    "dishes.json": {
+      "rows": 3000,
+      "duplicateIds": 0
+    },
+    "dishes.csv": {
+      "rows": 3000,
+      "duplicateIds": 0
+    },
+    "intents.json": {
+      "rows": 40,
+      "duplicateIds": 0
+    }
+  },
+  "counts": {
+    "restaurants": 120,
+    "dishes": 3000,
+    "intents": 40
+  },
+  "invalidRows": [],
+  "sourceMismatches": [],
+  "passed": true
+}

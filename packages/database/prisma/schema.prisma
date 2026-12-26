@@ -1,0 +1,312 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Diet {
+  veg
+  nonveg
+  jain
+  eggetarian
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum CartStatus {
+  ACTIVE
+  CHECKED_OUT
+  ABANDONED
+}
+
+enum VegType {
+  veg
+  egg
+  nonveg
+}
+
+model User {
+  id            String           @id @default(cuid())
+  email         String           @unique
+  name          String?
+  passwordHash  String?
+  phone         String?
+  profile       UserProfile?
+  addresses     Address[]
+  carts         Cart[]
+  orders        Order[]
+  preferences   UserPreference[]
+  authSessions  AuthSession[]
+  safetyConfirmations SafetyConfirmation[]
+  checkoutConfirmations CheckoutConfirmation[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+model AuthSession {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model SafetyConfirmation {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  cartHash  String
+  totalCents Int
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model UserProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  diet               Diet?
+  allergens          String[] @default([])
+  city               String?
+  defaultBudgetCents Int?
+  deliveryAddressId  String?
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveryAddress    Address? @relation("ProfileDeliveryAddress", fields: [userId, deliveryAddressId], references: [userId, id], onDelete: Restrict)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([city])
+  @@unique([userId, deliveryAddressId])
+}
+
+model Address {
+  id              String       @id @default(cuid())
+  userId          String
+  label           String?
+  line1           String
+  line2           String?
+  city            String
+  region          String?
+  postalCode      String?
+  countryCode     String       @default("IN") @db.Char(2)
+  latitude        Float?
+  longitude       Float?
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultFor      UserProfile? @relation("ProfileDeliveryAddress")
+  orders          Order[]
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([userId, city])
+  @@unique([userId, id])
+}
+
+model Restaurant {
+  id                    String   @id
+  name                  String
+  description           String?
+  cuisine               String[] @default([])
+  city                  String
+  latitude              Float?
+  longitude             Float?
+  rating                Float?
+  isOpen                Boolean?
+  openingTime           String?
+  closingTime           String?
+  deliveryAvailable     Boolean?
+  deliveryFeeCents      Int?
+  minimumOrderCents     Int?
+  estimatedDeliveryMins Int?
+  deliveryRadiusKm      Float?
+  priceBand             Int?
+  sourceAttributes      Json     @default("{}")
+  dishes                Dish[]
+  carts                 Cart[]
+  orders                Order[]
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([city, isOpen])
+  @@index([rating])
+}
+
+model Dish {
+  id                 String      @id
+  restaurantId       String
+  name               String
+  description        String?
+  priceCents         Int
+  currency           String      @default("INR") @db.Char(3)
+  isVegetarian       Boolean?
+  vegType            VegType?
+  isJainFriendly     Boolean?
+  spiceLevel         Int?
+  allergens          String[]    @default([])
+  preparationTimeMins Int?
+  rating             Float?
+  isAvailable        Boolean?
+  sourceAttributes   Json        @default("{}")
+  restaurant         Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cartItems          CartItem[]
+  orderItems         OrderItem[]
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([restaurantId, isAvailable])
+  @@index([name])
+  @@index([isVegetarian, isJainFriendly])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String
+  restaurantId String?
+  status    CartStatus @default(ACTIVE)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  items     CartItem[]
+  order     Order?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([userId, status])
+  @@index([restaurantId])
+}
+
+model CheckoutConfirmation {
+  id                 String   @id @default(cuid())
+  userId             String
+  cartId             String
+  addressId          String
+  addressHash        String
+  tokenHash          String   @unique
+  cartHash           String
+  totalCents         Int
+  requiresHighValue  Boolean  @default(false)
+  highValueTokenHash String?
+  expiresAt          DateTime
+  consumedAt         DateTime?
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([userId, expiresAt])
+  @@index([cartId])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  dishId    String
+  quantity  Int
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  dish      Dish     @relation(fields: [dishId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, dishId])
+  @@index([dishId])
+}
+
+model Order {
+  id                String               @id @default(cuid())
+  userId            String
+  addressId         String?
+  cartId            String?              @unique
+  restaurantId      String?
+  idempotencyKey    String
+  status            OrderStatus          @default(PLACED)
+  subtotalCents     Int                  @default(0)
+  deliveryFeeCents  Int                  @default(0)
+  deliveryEtaMinutes Int?
+  totalCents        Int
+  currency          String               @default("INR") @db.Char(3)
+  restaurantNameSnapshot String          @default("")
+  deliveryAddressSnapshot Json           @default("{}")
+  placedAt          DateTime             @default(now())
+  deliveredAt       DateTime?
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant        Restaurant?          @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  address           Address?             @relation(fields: [userId, addressId], references: [userId, id], onDelete: Restrict)
+  cart              Cart?                @relation(fields: [cartId], references: [id], onDelete: SetNull)
+  items             OrderItem[]
+  statusHistory     OrderStatusHistory[]
+  confirmation      OrderConfirmation?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, status, createdAt])
+}
+
+model OrderItem {
+  id              String   @id @default(cuid())
+  orderId         String
+  dishId          String
+  quantity        Int
+  unitPriceCents  Int
+  dishNameSnapshot String
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish            Dish     @relation(fields: [dishId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([dishId])
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  note      String?
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([orderId, createdAt])
+}
+
+model OrderConfirmation {
+  id          String   @id @default(cuid())
+  orderId     String   @unique
+  tokenHash   String   @unique
+  confirmedAt DateTime @default(now())
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model UserPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  key       String
+  value     Json
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, key])
+  @@index([userId])
+}
