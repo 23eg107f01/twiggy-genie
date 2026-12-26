@@ -35,7 +35,15 @@ The status endpoint uses a deterministic local simulator. It advances one state 
 
 Delivery fee data is absent from the supplied dataset. Preview returns a null fee and blocks checkout until an operator configures a fee; the application does not invent one. ETA uses maximum preparation minutes plus estimated travel time from available coordinates (straight-line distance multiplied by 1.25 at 25 km/h). Missing coordinates produce a null ETA.
 
-## Current data flow and remaining limits
+## API and MCP Request Flow
+
+1. The browser sends chat requests with the existing HttpOnly session cookie to the Next.js server route.
+2. The server verifies the session through the Commerce API, calls the configured model, and uses the same authenticated session to call the MCP endpoint at `/mcp` over Streamable HTTP.
+3. MCP authentication binds the request to the verified user. Zod validates tool input; catalog reads use `CatalogRepository`, and commerce actions delegate to the existing `CommerceService`.
+4. The commerce service reads server-owned prices and policy data through Prisma and PostgreSQL, applies deterministic guardrails, and returns structured results. The Next.js route streams progress and results to the browser.
+5. Checkout approval uses a separate server route and the exact server-generated preview. Cart changes invalidate that preview; final placement requires explicit approval and any required high-value confirmation.
+
+## Current Data Flow and Remaining Limits
 
 The browser's Genie chat authenticates through the existing HttpOnly session cookie. The Next.js configuration loads the repository-root environment file used by local setup. Server routes verify that session with the commerce API, call the language model using server-only provider credentials, and connect to the MCP endpoint with the same bearer token. Conversation IDs are bound to the authenticated user, retained in process memory for up to 30 minutes, and hold a bounded multi-turn model history.
 
@@ -51,27 +59,140 @@ MCP tools validate their inputs with Zod, call `CatalogRepository` for restauran
 
 The transport is stateless and does not offer a live event stream. Order tracking is the existing deterministic simulator, not a restaurant integration. The MCP endpoint is exercised through the official SDK client over HTTP in `tests/mcp.integration.test.ts`.
 
+## Application Architecture
 
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 
-## Architecture diagram
+```mermaid
+flowchart TD
+    subgraph Client["Client Layer"]
+        Browser["Customer browser"]
+    end
+    subgraph Web["Web Service"]
+        Next["Next.js App Router"]
+        Genie["Genie chat and approval routes"]
+    end
+    subgraph Services["Commerce Services"]
+        API["Express Commerce API"]
+        MCP["Authenticated MCP server"]
+        Commerce["Commerce service"]
+        Catalog["CatalogRepository"]
+        Guard["Deterministic guardrails"]
+    end
+    subgraph Data["Persistence"]
+        Prisma["Prisma 7"]
+        DB[("PostgreSQL")]
+        Sources["Catalog source files"]
+        Ingest["Dataset validator and importer"]
+    end
+    subgraph Provider["Model Provider"]
+        Groq["Groq compatible provider"]
+    end
+
+    Browser -->|"chat and commerce requests"| Next
+    Next -->|"server-side routes"| Genie
+    Genie -->|"authenticated API requests"| API
+    Genie -->|"model requests"| Groq
+    Genie -->|"authenticated Streamable HTTP"| MCP
+    API -->|"commerce operations"| Commerce
+    MCP -->|"commerce operations"| Commerce
+    API -->|"catalog reads"| Catalog
+    MCP -->|"catalog reads"| Catalog
+    Commerce -->|"safety decisions"| Guard
+    Catalog -->|"database queries"| Prisma
+    API -->|"database access"| Prisma
+    MCP -->|"database access"| Prisma
+    Prisma -->|"queries"| DB
+    Sources -->|"input records"| Ingest
+    Ingest -->|"validated writes"| Prisma
+```
+
+The browser talks to the Next.js server; provider keys and MCP bearer tokens stay server-side. The commerce API and MCP server both use PostgreSQL as the source of truth. The agent is an orchestration layer, not an authority for prices, permissions, or safety decisions.
+
+### Technology Stack Summary
+
+| Layer        | Technology                       | Version               | Purpose                                            |
+| ------------ | -------------------------------- | --------------------- | -------------------------------------------------- |
+| Web          | Next.js, React, TypeScript       | 16.5, 19, 5           | Responsive UI and server routes                    |
+| Agent        | AI SDK, Groq-compatible provider | 7.1, configured model | Multi-turn orchestration and streaming             |
+| Commerce API | Express, Zod                     | 5, 4                  | Authenticated commerce REST API                    |
+| MCP          | Model Context Protocol SDK       | workspace dependency  | Authenticated Streamable HTTP tools                |
+| Data         | PostgreSQL, Prisma               | Prisma 7.10           | Persistent catalog, identity, cart, and order data |
+| Shared logic | TypeScript packages              | workspace packages    | Contracts and deterministic guardrails             |
+
+### Data Storage and External Services
+
+PostgreSQL stores user accounts and sessions, profiles and addresses, restaurant and dish catalog records, carts, checkout confirmations, orders, and order status history. Prisma provides database access; catalog JSON and CSV files are validated and ingested as source data. The web server calls the configured Groq-compatible model and the authenticated MCP service. No restaurant or delivery provider integration is present.
+
+### Key Architectural Decisions
+
+- The MCP server exposes the existing catalog and `CommerceService` operations; it does not reimplement commerce rules.
+- Prices, order state, user ownership, and dietary/allergen/budget decisions come from server-side data and deterministic guardrails, never model output.
+- Checkout uses a server-generated, user-bound preview and explicit approval; cart changes invalidate the pending preview.
+
+## Component Relationships
+
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 
 ```mermaid
 flowchart LR
-  U[Customer browser] --> W[Next.js web app]
-  W -->|signup, profile, catalog, cart, orders| API[Express Commerce API]
-  W -->|streaming Genie chat| AG[Genie agent route]
-  AG -->|LLM request| LLM[Groq model]
-  AG -->|authenticated Streamable HTTP| MCP[Remote MCP server]
-  MCP -->|shared CommerceService and repositories| API
-  API --> DB[(PostgreSQL via Prisma)]
-  MCP --> DB
-  API --> GR[Shared deterministic guardrails]
-  MCP --> GR
-  DATA[Catalog source files] --> ING[Dataset validation and ingestion]
-  ING --> DB
+    subgraph Presentation["Presentation"]
+        cBrowser["Customer browser"]
+        cChat["Genie chat UI"]
+        cRoutes["Next.js server routes"]
+    end
+    subgraph Logic["Business Logic"]
+        cAgent["Genie orchestration"]
+        cApi["Commerce API routes and auth"]
+        cMcp["MCP tools and auth"]
+        cCommerce["CommerceService"]
+        cGuard["Deterministic guardrails"]
+    end
+    subgraph Access["Data Access"]
+        cCatalog["CatalogRepository"]
+        cPrisma["Prisma client"]
+        cDb[("PostgreSQL")]
+        cIngest["Dataset validation and import"]
+    end
+    subgraph External["External Services"]
+        cGroq["Groq compatible model"]
+        cSource["Catalog JSON and CSV"]
+    end
+
+    cBrowser -->|"uses"| cChat
+    cChat -->|"sends chat and approval"| cRoutes
+    cRoutes -->|"streams requests"| cAgent
+    cAgent -->|"model calls"| cGroq
+    cAgent -->|"authenticated tool calls"| cMcp
+    cRoutes -->|"auth and commerce requests"| cApi
+    cMcp -->|"delegates"| cCommerce
+    cApi -->|"delegates"| cCommerce
+    cApi -->|"catalog reads"| cCatalog
+    cMcp -->|"catalog reads"| cCatalog
+    cCommerce -->|"evaluates"| cGuard
+    cCommerce -->|"reads and writes"| cPrisma
+    cCatalog -->|"queries"| cPrisma
+    cPrisma -->|"SQL"| cDb
+    cSource -->|"source records"| cIngest
+    cIngest -->|"validated writes"| cPrisma
 ```
 
-The browser talks to the Next.js server; provider keys and MCP bearer tokens stay server-side. The commerce API and MCP server both enforce user-scoped access and use PostgreSQL as the source of truth. The agent is an orchestration layer, not an authority for prices, permissions, or safety decisions.
+### Component Inventory
+
+| Component                | Layer            | Type                          | Responsibility                                                   |
+| ------------------------ | ---------------- | ----------------------------- | ---------------------------------------------------------------- |
+| `apps/web`               | Presentation     | Next.js application           | Chat, account UI, and server routes                              |
+| Genie chat UI            | Presentation     | React component               | Message history, progress, cart, preview, and approval           |
+| Genie server routes      | Business logic   | Next.js route handlers        | Session verification, model streaming, MCP calls, and approval   |
+| Commerce API             | Business logic   | Express routes and middleware | Authentication, profile, catalog, cart, and order HTTP endpoints |
+| MCP server               | Business logic   | MCP Streamable HTTP service   | Authenticated tool discovery and invocation                      |
+| `CommerceService`        | Business logic   | Domain service                | Server-priced cart, preview, order, tracking, and cancellation   |
+| Guardrails               | Business logic   | Shared deterministic package  | Dietary, allergen, budget, and confirmation evaluation           |
+| `CatalogRepository`      | Data access      | Repository                    | Reads restaurant and dish records                                |
+| Prisma client            | Data access      | ORM client                    | PostgreSQL transactions and queries                              |
+| PostgreSQL               | Data access      | Relational database           | Persistent application and catalog state                         |
+| Groq-compatible provider | External service | LLM API                       | Natural-language understanding and response generation           |
+| Dataset files            | External input   | JSON and CSV                  | Source catalog records for validated ingestion                   |
 
 ## Data model
 

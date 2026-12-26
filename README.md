@@ -1,19 +1,21 @@
 # Twiggy Genie
 
-TypeScript monorepo foundation for a shopping assistant with a Next.js App Router UI, Express commerce API, remote MCP service, shared contracts, guardrails, and PostgreSQL persistence.
+TypeScript monorepo for Twiggy Genie, a food-ordering assistant with a Next.js App Router UI, Express Commerce API, authenticated Streamable HTTP MCP service, shared contracts, deterministic guardrails, and PostgreSQL persistence.
+
+The application supports account and profile management, restaurant and menu search, server-priced cart operations, order preview and explicit checkout approval, simulated order tracking, and a multi-turn Genie chat that calls the existing MCP tools. PostgreSQL-backed commerce services remain authoritative for identity, availability, pricing, dietary/allergen policy, budget checks, and order state.
 
 ## Prerequisites
 
 - Node.js 20.11 or newer and npm
 - Docker with Docker Compose
 - PostgreSQL database, either local Compose or Supabase
-- API key for the selected LLM provider when agent features are implemented
+- A server-side Groq API key to use Genie chat
 
 ## Local setup
 
-1. Create a local `.env` file in the repository root, next to `package.json`. Environment files are ignored by Git and must not be committed.
+1. Create a local `.env` file in the repository root, next to `package.json`. Keep real credentials in that ignored local file; the tracked `.env.example` contains placeholders only.
 2. Install dependencies with `npm install`.
-3. Set `DATABASE_URL` in the root `.env` to a PostgreSQL URL. For the local Compose database, use the connection string configured for your local PostgreSQL service. For Supabase, copy the **Session pooler** connection string from the Supabase **Connect** panel. It uses port `5432`, database `postgres`, and a username in the form `postgres.<project-ref>`. Percent-encode reserved characters in the password. Pinecone settings belong in separate variables such as `PINECONE_HOST` and `PINECONE_API_KEY`; they are not PostgreSQL connection settings.
+3. Set `DATABASE_URL` in the root `.env` to a PostgreSQL URL. For the local Compose database, use the connection string configured for your local PostgreSQL service. For Supabase, copy the **Session pooler** connection string from the Supabase **Connect** panel. It uses port `5432`, database `postgres`, and a username in the form `postgres.<project-ref>`. Percent-encode reserved characters in the password.
 4. For local PostgreSQL, start Compose with `docker compose up -d postgres`. Skip this step when using Supabase.
 5. Generate the Prisma 7 client with `npm run db:generate`.
 6. Apply the database schema with `npm run db:migrate`.
@@ -219,7 +221,6 @@ Conversations are bound to the authenticated user, held in server memory for up 
 
 Checkout is unavailable for seeded restaurants until an operator configures their delivery fees. Genie does not invent a fee or claim an order was placed without a confirmed result from the commerce service. Order tracking uses the existing simulator, not live restaurant data.
 
-
 ## Submission notes
 
 ### Demo access
@@ -230,9 +231,19 @@ There are no pre-created public demo usernames or passwords in this repository. 
 
 Copy `.env.example` to `.env` in the repository root and replace the placeholders with local values. Keep real credentials in local environment files or deployment secret storage only. Never commit `.env`, API keys, bearer tokens, or database passwords.
 
+Production configuration is service-scoped:
+
+- **Vercel web:** `COMMERCE_API_URL`, `MCP_SERVER_URL`, `LLM_PROVIDER`, `LLM_MODEL`, and server-side `GROQ_API_KEY`.
+- **Render Commerce API:** `DATABASE_URL`; optionally set `COMMERCE_API_PORT` and `LOG_LEVEL`.
+- **Render MCP server:** `DATABASE_URL`; optionally set `MCP_SERVER_PORT`.
+- **Privileged fee operator only:** `RESTAURANT_FEE_DATABASE_URL` and `RESTAURANT_FEE_OPERATOR_PRINCIPALS`, stored separately from application credentials.
+
+The service entry points use their named port variables; configure the Render listener to match. Do not assume the generic `PORT` environment variable is consumed.
+
 ### Feature status and known limitations
 
 See [REQUIREMENTS_STATUS.md](./REQUIREMENTS_STATUS.md) for milestone-by-milestone implementation and test evidence. In particular:
+
 - Signup/login, profile ownership, cart and order workflows, MCP tools, and deterministic dietary/allergen/budget checks are implemented with automated coverage; production end-to-end verification is separate.
 - The seeded catalog does not contain delivery-fee values. Checkout is intentionally blocked until an authorized operator configures a fee; the application does not invent one.
 - Order tracking is simulated and is not connected to live restaurant systems.
@@ -241,7 +252,13 @@ See [REQUIREMENTS_STATUS.md](./REQUIREMENTS_STATUS.md) for milestone-by-mileston
 
 ### Test log
 
-The repository's recorded local checks include passing Typecheck, focused commerce/MCP integration suites, and targeted lint checks. Run the commands in [Quality commands](#quality-commands) against your own environment to reproduce current results. Database integration tests require a disposable local PostgreSQL test database. No claim is made here that every test suite or the production checkout path has passed.
+Latest local verification for this submission:
+
+- `npm test` — passed: 17 files and 127 tests; 1 file and 3 tests skipped. Database integration tests were skipped because `TEST_DATABASE_URL` was unset.
+- `npm run typecheck` — passed across all six workspaces: web, Commerce API, MCP server, database, guardrails, and shared.
+- `npm run build` — passed: Next.js production compilation, TypeScript checks and static generation, plus Commerce API and MCP server TypeScript builds.
+
+Database integration tests require a disposable local PostgreSQL test database. These results do not verify production checkout, a live LLM conversation, or the incomplete 40-case evaluation. Use the commands in [Quality commands](#quality-commands) to reproduce the checks.
 
 ### AI usage log
 
@@ -252,7 +269,6 @@ The repository's recorded local checks include passing Typecheck, focused commer
 - The model cannot directly invoke final order placement; explicit server-generated checkout approval is required.
 - AI assistance was used during development for implementation, debugging, and documentation. Human review and automated tests remain necessary; AI-generated output is not treated as proof that a feature works.
 
-
 ## Deployed services
 
 - **Web app:** https://twiggy-genie-beryl-five.vercel.app
@@ -260,3 +276,5 @@ The repository's recorded local checks include passing Typecheck, focused commer
 - **Remote MCP endpoint:** https://twiggy-genie-mcp-botn.onrender.com/mcp
 
 The web deployment was confirmed READY by Vercel. The Render services are configured, but a complete production checkout has not been verified. The MCP endpoint requires an authenticated bearer token and is not intended to render a public webpage. Free-tier services may take time to wake after inactivity.
+
+Read-only availability checks for this submission returned HTTP 200 from the web app, HTTP 200 from the Commerce API `/health` route, and HTTP 401 from the unauthenticated MCP endpoint (expected authentication enforcement). These checks do not verify authenticated MCP tool calls or checkout. The service entry points read `COMMERCE_API_PORT` and `MCP_SERVER_PORT`; configure the matching listener port in Render rather than assuming the generic `PORT` value is used.
