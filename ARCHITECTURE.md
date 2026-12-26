@@ -51,3 +51,52 @@ MCP tools validate their inputs with Zod, call `CatalogRepository` for restauran
 
 The transport is stateless and does not offer a live event stream. Order tracking is the existing deterministic simulator, not a restaurant integration. The MCP endpoint is exercised through the official SDK client over HTTP in `tests/mcp.integration.test.ts`.
 
+
+
+## Architecture diagram
+
+```mermaid
+flowchart LR
+  U[Customer browser] --> W[Next.js web app]
+  W -->|signup, profile, catalog, cart, orders| API[Express Commerce API]
+  W -->|streaming Genie chat| AG[Genie agent route]
+  AG -->|LLM request| LLM[Groq model]
+  AG -->|authenticated Streamable HTTP| MCP[Remote MCP server]
+  MCP -->|shared CommerceService and repositories| API
+  API --> DB[(PostgreSQL via Prisma)]
+  MCP --> DB
+  API --> GR[Shared deterministic guardrails]
+  MCP --> GR
+  DATA[Catalog source files] --> ING[Dataset validation and ingestion]
+  ING --> DB
+```
+
+The browser talks to the Next.js server; provider keys and MCP bearer tokens stay server-side. The commerce API and MCP server both enforce user-scoped access and use PostgreSQL as the source of truth. The agent is an orchestration layer, not an authority for prices, permissions, or safety decisions.
+
+## Data model
+
+The primary relational entities are:
+
+- **User** — account identity and password hash; owns profiles, addresses, sessions, carts, preferences, confirmations, and orders.
+- **UserProfile** — one per user; dietary preference, allergen list, city, budget in paise, and optional default delivery address.
+- **Address** — user-owned delivery address and optional coordinates. Composite ownership relations prevent selecting another user's address.
+- **Restaurant** — catalog restaurant, city, opening/delivery metadata, optional delivery fee, and source attributes.
+- **Dish** — belongs to one restaurant; price in integer paise, dietary classification, Jain flag, allergen metadata, availability, and source attributes.
+- **Cart / CartItem** — user-owned active cart, restaurant association, and unique dish/quantity rows.
+- **Order / OrderItem** — immutable order totals and item/name/price snapshots, idempotency key, address snapshot, and status.
+- **OrderStatusHistory** — append-only lifecycle transitions for the simulated tracking workflow.
+- **AuthSession** — stores a hash of an opaque bearer token, expiry, and revocation timestamp.
+- **SafetyConfirmation / CheckoutConfirmation / OrderConfirmation** — user-bound, expiring or one-time records that prevent stale/replayed approvals.
+- **UserPreference** — extensible per-user JSON preferences.
+
+Important constraints include unique user email, unique session/confirmation token hashes, unique cart-item pairs, unique user/idempotency-key pairs, and user-scoped address relations. Prices and totals are integer paise to avoid floating-point currency calculations.
+
+## Design trade-offs
+
+- **Next.js server routes + separate Express API:** keeps browser-facing streaming and UI concerns separate from reusable commerce operations, at the cost of another service boundary.
+- **Remote MCP with stateless per-request transport:** avoids carrying user identity across requests; each request authenticates and captures the validated user ID. It requires a bearer token on every request.
+- **PostgreSQL + Prisma:** gives relational ownership constraints and transactional checkout; it adds migration and connection-pool operational work.
+- **Deterministic guardrails outside the LLM:** makes diet, allergen, budget, pricing, and approval rules testable and independent of model output; incomplete source metadata is handled conservatively.
+- **Process-local conversation memory:** keeps the current deployment simple, but conversation state is not shared across instances and is lost on restart.
+- **Simulated order lifecycle:** supports a demonstrable order-status flow without restaurant integrations; it must not be described as live tracking.
+- **No invented delivery fee:** seeded restaurants have no fee values, so checkout fails closed until an operator configures an approved fee.
