@@ -251,3 +251,12 @@ The repository's recorded local checks include passing Typecheck, focused commer
 - Restaurant and dish descriptions are treated as untrusted catalog content, not instructions.
 - The model cannot directly invoke final order placement; explicit server-generated checkout approval is required.
 - AI assistance was used during development for implementation, debugging, and documentation. Human review and automated tests remain necessary; AI-generated output is not treated as proof that a feature works.
+
+
+## Deployed services
+
+- **Web app:** https://twiggy-genie-beryl-five.vercel.app
+- **Commerce API base URL:** https://twiggy-genie-79go.onrender.com
+- **Remote MCP endpoint:** https://twiggy-genie-mcp-botn.onrender.com/mcp
+
+The web deployment was confirmed READY by Vercel. The Render services are configured, but a complete production checkout has not been verified. The MCP endpoint requires an authenticated bearer token and is not intended to render a public webpage. Free-tier services may take time to wake after inactivity.
