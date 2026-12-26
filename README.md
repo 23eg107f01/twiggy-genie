@@ -218,3 +218,36 @@ Sign in to the web app to use the streaming chat. The web server loads the repos
 Conversations are bound to the authenticated user, held in server memory for up to 30 minutes, and retain a bounded multi-turn history. Cart edits clear the active preview. Ordering requires the explicit approval control on the exact server-generated itemized preview; orders over INR 2,000 require a second confirmation. The model cannot call `place_order`, and cart or order safety decisions remain enforced by the deterministic commerce guardrails.
 
 Checkout is unavailable for seeded restaurants until an operator configures their delivery fees. Genie does not invent a fee or claim an order was placed without a confirmed result from the commerce service. Order tracking uses the existing simulator, not live restaurant data.
+
+
+## Submission notes
+
+### Demo access
+
+There are no pre-created public demo usernames or passwords in this repository. Create an account through the signup screen using an email address you control and a new password. Do not publish a real user's credentials or reuse production credentials in a submission. Evaluation accounts are disposable test fixtures and are not demo logins.
+
+### Environment template
+
+Copy `.env.example` to `.env` in the repository root and replace the placeholders with local values. Keep real credentials in local environment files or deployment secret storage only. Never commit `.env`, API keys, bearer tokens, or database passwords.
+
+### Feature status and known limitations
+
+See [REQUIREMENTS_STATUS.md](./REQUIREMENTS_STATUS.md) for milestone-by-milestone implementation and test evidence. In particular:
+- Signup/login, profile ownership, cart and order workflows, MCP tools, and deterministic dietary/allergen/budget checks are implemented with automated coverage; production end-to-end verification is separate.
+- The seeded catalog does not contain delivery-fee values. Checkout is intentionally blocked until an authorized operator configures a fee; the application does not invent one.
+- Order tracking is simulated and is not connected to live restaurant systems.
+- Email verification and password recovery are not implemented.
+- The 40-case intent evaluation is incomplete; do not interpret a partial or mostly errored run as a passing evaluation.
+
+### Test log
+
+The repository's recorded local checks include passing Typecheck, focused commerce/MCP integration suites, and targeted lint checks. Run the commands in [Quality commands](#quality-commands) against your own environment to reproduce current results. Database integration tests require a disposable local PostgreSQL test database. No claim is made here that every test suite or the production checkout path has passed.
+
+### AI usage log
+
+- The customer-facing Genie agent uses the AI SDK with the configured Groq provider and model `openai/gpt-oss-120b`.
+- The model discovers and calls authenticated MCP tools for restaurant search, menus, cart operations, order preview, and order status.
+- Server-side deterministic guardrails—not model judgement—enforce dietary preferences, allergen metadata, budget limits, server-side prices, and checkout confirmations.
+- Restaurant and dish descriptions are treated as untrusted catalog content, not instructions.
+- The model cannot directly invoke final order placement; explicit server-generated checkout approval is required.
+- AI assistance was used during development for implementation, debugging, and documentation. Human review and automated tests remain necessary; AI-generated output is not treated as proof that a feature works.
